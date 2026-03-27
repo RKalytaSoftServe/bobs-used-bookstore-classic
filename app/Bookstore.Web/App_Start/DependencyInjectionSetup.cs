@@ -1,11 +1,7 @@
-﻿using System.IO;
-using System.Reflection;
-using System.Web;
-using System.Web.Mvc;
 using Amazon.Rekognition;
 using Amazon.S3;
 using Autofac;
-using Autofac.Integration.Mvc;
+using Autofac.Extensions.DependencyInjection;
 using BobsBookstoreClassic.Data;
 using Bookstore.Data;
 using Bookstore.Data.FileServices;
@@ -21,74 +17,67 @@ using Bookstore.Domain.Offers;
 using Bookstore.Domain.Orders;
 using Bookstore.Domain.ReferenceData;
 using Bookstore.Web.Helpers;
-using Owin;
+using Microsoft.AspNetCore.Builder;
 
 namespace Bookstore.Web
 {
     public static class DependencyInjectionSetup
     {
-        public static void ConfigureDependencyInjection(IAppBuilder app)
+        public static void ConfigureContainer(WebApplicationBuilder builder, string webRootPath)
         {
-            var builder = new ContainerBuilder();
-
-            builder.RegisterControllers(typeof(MvcApplication).Assembly);
-
-            builder.RegisterType<BookService>().As<IBookService>();
-            builder.RegisterType<OrderService>().As<IOrderService>();
-            builder.RegisterType<ReferenceDataService>().As<IReferenceDataService>();
-            builder.RegisterType<OfferService>().As<IOfferService>();
-            builder.RegisterType<CustomerService>().As<ICustomerService>();
-            builder.RegisterType<AddressService>().As<IAddressService>();
-            builder.RegisterType<ShoppingCartService>().As<IShoppingCartService>();
-            builder.RegisterType<ImageResizeService>().As<IImageResizeService>();
-
-            var connectionString = BookstoreConfiguration.GetConnectionString("BookstoreDatabaseConnection");
-            builder.RegisterType<ApplicationDbContext>().WithParameter("connectionString", connectionString).InstancePerRequest();
-
-            builder.RegisterType<CustomerRepository>().As<ICustomerRepository>();
-            builder.RegisterType<AddressRepository>().As<IAddressRepository>();
-            builder.RegisterType<BookRepository>().As<IBookRepository>();
-            builder.RegisterType<OfferRepository>().As<IOfferRepository>();
-            builder.RegisterType<ShoppingCartRepository>().As<IShoppingCartRepository>();
-            builder.RegisterType<OrderRepository>().As<IOrderRepository>();
-            builder.RegisterType<ReferenceDataRepository>().As<IReferenceDataRepository>();
-
-            builder.RegisterGeneric(typeof(PaginatedList<>)).As(typeof(IPaginatedList<>)).InstancePerLifetimeScope();
-
-            if (BookstoreConfiguration.GetSetting("Services/FileService") == "aws")
+            builder.Host.ConfigureContainer<ContainerBuilder>((context, containerBuilder) =>
             {
-                builder.RegisterType<AmazonS3Client>().As<IAmazonS3>();
-                builder.RegisterType<S3FileService>().As<IFileService>();
-            }
-            else
-            {
-                var webRootPath = HttpRuntime.AppDomainAppVirtualPath != null ?
-                    Path.Combine(HttpRuntime.AppDomainAppPath, "Content") :
-                    Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+                containerBuilder.RegisterType<BookService>().As<IBookService>();
+                containerBuilder.RegisterType<OrderService>().As<IOrderService>();
+                containerBuilder.RegisterType<ReferenceDataService>().As<IReferenceDataService>();
+                containerBuilder.RegisterType<OfferService>().As<IOfferService>();
+                containerBuilder.RegisterType<CustomerService>().As<ICustomerService>();
+                containerBuilder.RegisterType<AddressService>().As<IAddressService>();
+                containerBuilder.RegisterType<ShoppingCartService>().As<IShoppingCartService>();
+                containerBuilder.RegisterType<ImageResizeService>().As<IImageResizeService>();
 
-                builder.RegisterInstance(new LocalFileService(webRootPath)).As<IFileService>();
-            }
+                var connectionString = BookstoreConfiguration.GetConnectionString("BookstoreDatabaseConnection");
+                containerBuilder.RegisterType<ApplicationDbContext>()
+                    .WithParameter("connectionString", connectionString)
+                    .InstancePerLifetimeScope();
 
-            if (BookstoreConfiguration.GetSetting("Services/ImageValidationService") == "aws")
-            {
-                builder.RegisterType<AmazonRekognitionClient>().As<IAmazonRekognition>();
-                builder.RegisterType<RekognitionImageValidationService>().As<IImageValidationService>();
-            }
-            else
-            {
-                builder.RegisterType<LocalImageValidationService>().As<IImageValidationService>();
-            }
+                containerBuilder.RegisterType<CustomerRepository>().As<ICustomerRepository>();
+                containerBuilder.RegisterType<AddressRepository>().As<IAddressRepository>();
+                containerBuilder.RegisterType<BookRepository>().As<IBookRepository>();
+                containerBuilder.RegisterType<OfferRepository>().As<IOfferRepository>();
+                containerBuilder.RegisterType<ShoppingCartRepository>().As<IShoppingCartRepository>();
+                containerBuilder.RegisterType<OrderRepository>().As<IOrderRepository>();
+                containerBuilder.RegisterType<ReferenceDataRepository>().As<IReferenceDataRepository>();
 
-            if (BookstoreConfiguration.GetSetting("Services/Authentication") != "aws")
-            {
-                builder.RegisterType<LocalAuthenticationMiddleware>();
-            }
+                containerBuilder.RegisterGeneric(typeof(PaginatedList<>))
+                    .As(typeof(IPaginatedList<>))
+                    .InstancePerLifetimeScope();
 
-            var container = builder.Build();
+                if (BookstoreConfiguration.GetSetting("Services/FileService") == "aws")
+                {
+                    containerBuilder.RegisterType<AmazonS3Client>().As(typeof(IAmazonS3));
+                    containerBuilder.RegisterType<S3FileService>().As<IFileService>();
+                }
+                else
+                {
+                    containerBuilder.RegisterInstance(new LocalFileService(webRootPath)).As<IFileService>();
+                }
 
-            DependencyResolver.SetResolver(new AutofacDependencyResolver(container));
+                if (BookstoreConfiguration.GetSetting("Services/ImageValidationService") == "aws")
+                {
+                    containerBuilder.Register(c => new AmazonRekognitionClient()).As(typeof(IAmazonRekognition));
+                    containerBuilder.RegisterType<RekognitionImageValidationService>().As<IImageValidationService>();
+                }
+                else
+                {
+                    containerBuilder.RegisterType<LocalImageValidationService>().As<IImageValidationService>();
+                }
 
-            app.UseAutofacMiddleware(container);
+                if (BookstoreConfiguration.GetSetting("Services/Authentication") != "aws")
+                {
+                    containerBuilder.RegisterType<LocalAuthenticationMiddleware>();
+                }
+            });
         }
     }
 }

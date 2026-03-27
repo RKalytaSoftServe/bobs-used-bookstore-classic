@@ -1,7 +1,10 @@
-﻿using BobsBookstoreClassic.Data;
+using BobsBookstoreClassic.Data;
 using Bookstore.Common;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using NLog;
 using NLog.AWS.Logger;
+using NLog.Extensions.Logging;
 using NLog.Config;
 using NLog.Targets;
 
@@ -9,10 +12,11 @@ namespace Bookstore.Web
 {
     public static class LoggingSetup
     {
-        public static void ConfigureLogging()
+        public static void ConfigureLogging(ILoggingBuilder loggingBuilder, IConfiguration configuration)
         {
-            var config = new LoggingConfiguration();
+            loggingBuilder.ClearProviders();
 
+            var config = new LoggingConfiguration();
             Target loggingTarget;
 
             if (BookstoreConfiguration.GetSetting("Services/LoggingService") == "aws")
@@ -21,14 +25,15 @@ namespace Bookstore.Web
             }
             else
             {
-                loggingTarget = new DebuggerTarget();
+                loggingTarget = new DebuggerTarget("debugger");
             }
 
-            config.AddTarget("aws", loggingTarget);
-
-            config.LoggingRules.Add(new LoggingRule("*", LogLevel.Info, loggingTarget));
+            config.AddTarget("logging", loggingTarget);
+            config.LoggingRules.Add(new LoggingRule("*", NLog.LogLevel.Info, loggingTarget));
 
             LogManager.Configuration = config;
+
+            loggingBuilder.AddNLog(config);
         }
     }
 }
